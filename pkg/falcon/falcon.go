@@ -287,30 +287,6 @@ func GetSensorUpdatePolicies(client *client.CrowdStrikeAPISpecification, osType 
 	return sensorVersion
 }
 
-// sensorInstallerFilter builds the FQL filter for the sensor installer query from the OS name, version, architecture and sensor version.
-func sensorInstallerFilter(osName string, osVersion string, arch string, sensorVersion string) string {
-	osVersionFilter := fmt.Sprintf("*%s*", osVersion)
-	if slices.Contains(enterpriseLinux, strings.ToLower(osName)) {
-		slog.Debug("Adding wildcard for Enterprise Linux", "Distros", enterpriseLinux, "OS", osName, "Version", osVersion)
-		osName = "*RHEL*"
-	} else if osName == "amzn" {
-		// Amazon Linux versions are whole numbers (1, 2, 2023), so match exactly: the
-		// wildcard "*2*" would also match "2023" and give AL2 hosts an AL2023 installer.
-		// The API stores arm64 versions with a " - arm64" suffix, e.g. "2023 - arm64".
-		osName = "Amazon Linux"
-		osVersionFilter = osVersion
-		if arch == "arm64" {
-			osVersionFilter = osVersion + " - arm64"
-		}
-	}
-
-	f := fmt.Sprintf("os:~\"%s\"+os_version:\"%s\"+architectures:\"%s\"", osName, osVersionFilter, arch)
-	if sensorVersion != "" {
-		f = fmt.Sprintf("%s+version:\"%s\"", f, extractSemver(sensorVersion))
-	}
-	return f
-}
-
 // GetSensors queries the CrowdStrike API for Falcon sensors that match the provided OS name, version, and architecture.
 func GetSensors(client *client.CrowdStrikeAPISpecification, osName string, osVersion string, osType string, arch string, sensorUpdatePolicyName string, sensorVersion string) []*models.DomainSensorInstallerV2 {
 	var filter *string
@@ -320,7 +296,23 @@ func GetSensors(client *client.CrowdStrikeAPISpecification, osName string, osVer
 	}
 
 	if osName != "" {
-		f := sensorInstallerFilter(osName, osVersion, arch, sensorVersion)
+		osVersionFilter := fmt.Sprintf("*%s*", osVersion)
+		if slices.Contains(enterpriseLinux, strings.ToLower(osName)) {
+			slog.Debug("Adding wildcard for Enterprise Linux", "Distros", enterpriseLinux, "OS", osName, "Version", osVersion)
+			osName = "*RHEL*"
+		} else if osName == "amzn" {
+			osName = "Amazon Linux"
+			osVersionFilter = osVersion
+			if arch == "arm64" {
+				osVersionFilter = fmt.Sprintf("%s - arm64", osVersion)
+			}
+		}
+
+		f := fmt.Sprintf("os:~\"%s\"+os_version:\"%s\"+architectures:\"%s\"", osName, osVersionFilter, arch)
+		if sensorVersion != "" {
+			sanitizedVersion := extractSemver(sensorVersion)
+			f = fmt.Sprintf("%s+version:\"%s\"", f, sanitizedVersion)
+		}
 		slog.Debug("Sensor Installer Query", slog.String("Filter", f))
 		filter = &f
 	}

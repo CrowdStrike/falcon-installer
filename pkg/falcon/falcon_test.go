@@ -29,6 +29,9 @@ import (
 	"testing"
 
 	"github.com/crowdstrike/falcon-installer/pkg/utils"
+	"github.com/crowdstrike/gofalcon/falcon/client/sensor_download"
+	"github.com/crowdstrike/gofalcon/falcon/models"
+	faketest "github.com/crowdstrike/gofalcon/falcon/testing"
 )
 
 // TestProvisioningTokenDebugLogRedactsToken checks that a provisioning token logged the way
@@ -78,26 +81,38 @@ func TestExtractSemver(t *testing.T) {
 	}
 }
 
-func TestSensorInstallerFilter(t *testing.T) {
+func TestGetSensorsFilter(t *testing.T) {
 	tests := []struct {
-		name          string
-		osName        string
-		osVersion     string
-		arch          string
-		sensorVersion string
-		expected      string
+		name      string
+		osName    string
+		osVersion string
+		arch      string
+		expected  string
 	}{
-		{"Amazon Linux 2023 arm64 matches the arm64 suffix", "amzn", "2023", "arm64", "", `os:~"Amazon Linux"+os_version:"2023 - arm64"+architectures:"arm64"`},
-		{"Amazon Linux 2023 x86_64 matches exactly", "amzn", "2023", "x86_64", "", `os:~"Amazon Linux"+os_version:"2023"+architectures:"x86_64"`},
-		{"Amazon Linux 2 arm64 matches exactly with suffix", "amzn", "2", "arm64", "", `os:~"Amazon Linux"+os_version:"2 - arm64"+architectures:"arm64"`},
-		{"Enterprise Linux uses wildcards", "rhel", "9", "x86_64", "", `os:~"*RHEL*"+os_version:"*9*"+architectures:"x86_64"`},
-		{"sensor version suffix is removed", "ubuntu", "22", "x86_64", "7.32.20403 (LTS)", `os:~"ubuntu"+os_version:"*22*"+architectures:"x86_64"+version:"7.32.20403"`},
+		{"Amazon Linux 2023 arm64 adds the arm64 suffix", "amzn", "2023", "arm64", `os:~"Amazon Linux"+os_version:"2023 - arm64"+architectures:"arm64"+version:"7.32.20403"`},
+		{"Amazon Linux 2023 x86_64 matches exactly", "amzn", "2023", "x86_64", `os:~"Amazon Linux"+os_version:"2023"+architectures:"x86_64"+version:"7.32.20403"`},
+		{"Amazon Linux 2 arm64 adds the arm64 suffix", "amzn", "2", "arm64", `os:~"Amazon Linux"+os_version:"2 - arm64"+architectures:"arm64"+version:"7.32.20403"`},
+		{"Amazon Linux 2 x86_64 matches exactly", "amzn", "2", "x86_64", `os:~"Amazon Linux"+os_version:"2"+architectures:"x86_64"+version:"7.32.20403"`},
+		{"Enterprise Linux uses wildcards", "rhel", "9", "x86_64", `os:~"*RHEL*"+os_version:"*9*"+architectures:"x86_64"+version:"7.32.20403"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := sensorInstallerFilter(tt.osName, tt.osVersion, tt.arch, tt.sensorVersion)
-			if result != tt.expected {
-				t.Errorf("sensorInstallerFilter(%q, %q, %q, %q) = %q, want %q", tt.osName, tt.osVersion, tt.arch, tt.sensorVersion, result, tt.expected)
+			fc := faketest.NewFakeClient()
+			var gotFilter string
+			fc.AddMockHandler("GetCombinedSensorInstallersByQueryV2", func(req faketest.Request) (bool, interface{}, error) {
+				if p, ok := faketest.GetParamsAs[sensor_download.GetCombinedSensorInstallersByQueryV2Params](req); ok && p.Filter != nil {
+					gotFilter = *p.Filter
+				}
+				return true, &sensor_download.GetCombinedSensorInstallersByQueryV2OK{
+					Payload: &models.DomainSensorInstallersV2{},
+				}, nil
+			})
+
+			// A non-empty sensor version skips the sensor update policy lookup.
+			GetSensors(fc.GetClient(), tt.osName, tt.osVersion, "linux", tt.arch, "", "7.32.20403")
+
+			if gotFilter != tt.expected {
+				t.Errorf("filter = %q, want %q", gotFilter, tt.expected)
 			}
 		})
 	}
