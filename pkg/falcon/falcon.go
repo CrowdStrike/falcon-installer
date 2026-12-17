@@ -303,6 +303,9 @@ func GetSensors(client *client.CrowdStrikeAPISpecification, osName string, osVer
 		} else if osName == "amzn" {
 			osName = "Amazon Linux"
 			osVersionFilter = osVersion
+			if arch == "arm64" {
+				osVersionFilter = fmt.Sprintf("%s - arm64", osVersion)
+			}
 		}
 
 		f := fmt.Sprintf("os:~\"%s\"+os_version:\"%s\"+architectures:\"%s\"", osName, osVersionFilter, arch)
