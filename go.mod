@@ -10,7 +10,7 @@ require (
 	github.com/aws/aws-sdk-go-v2 v1.48.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.20
 	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.51.0
-	github.com/crowdstrike/gofalcon v0.25.0
+	github.com/crowdstrike/gofalcon v0.26.0
 	github.com/go-viper/encoding/hcl v0.1.0
 	github.com/go-viper/encoding/ini v0.1.1
 	github.com/oracle/oci-go-sdk/v65 v65.131.0
@@ -110,5 +110,4 @@ require (
 	google.golang.org/grpc v1.85.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/ini.v1 v1.68.0 // indirect
-	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
